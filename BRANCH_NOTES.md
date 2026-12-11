@@ -74,7 +74,7 @@ Go-support removal reverted on top, plus the GHES and HTTPS-deployment work.
    prerequisite, not a library incompatibility).
 
 10. **Fixed two Makefile gaps surfaced by actually running `make https` end to
-    end** (commit `TBD`, not yet made):
+    end** (commit `5dd4e3918`):
     - Upstream's refactored Makefile hardcodes `$(ENGINE)-compose`, assuming
       the standalone `docker-compose` binary is installed. This host only has
       the `docker compose` plugin subcommand. Restored the old
@@ -108,8 +108,53 @@ Go-support removal reverted on top, plus the GHES and HTTPS-deployment work.
 790cd3f49 Revert "Switch to the standalone Sonar Cryptography library (#402)"
 c8d2cdae0 feat: support self-hosted/enterprise Git hosts via explicit provider override
 8414666f3 feat: add HTTPS reverse-proxy deployment and local-build Makefile targets
-(uncommitted) fix: restore docker-compose fallback detection + add SKIP_TESTS option
+3655c8530 docs: add branch notes summarizing goal and work done on llaborde-20261211
+5dd4e3918 fix: restore docker-compose fallback detection, add SKIP_TESTS option
+b754976f0 docs: update branch notes with Makefile fixes and end-to-end validation
 ```
+
+Pushed to `origin` (your personal fork, `llaborde63/cbomkit`) through `3655c8530`
+only as of writing - the last two commits (`5dd4e3918`, `b754976f0`) are local-only;
+run `git push` to sync them.
+
+## Current runtime state (as of this writing)
+
+The full stack is **currently running** on this host (`llaborde-srv3`), started via
+`make https SKIP_TESTS=true` from this repo directory:
+
+```
+cbomkit-reverse-proxy-1   Up
+cbomkit-backend-1         Up
+cbomkit-frontend-1        Up
+cbomkit-db-1              Up (healthy)
+```
+
+- Reachable at https://llaborde-srv3.us.rdlabs.hpecorp.net/cbomkit/
+- Images in use: `ghcr.io/cbomkit/cbomkit:local` and
+  `ghcr.io/cbomkit/cbomkit-frontend:local`, built from this branch (not pulled).
+- A real scan of a mixed Python/Go repo already succeeded and is stored in
+  `cbomkit_pg-volume` (see item 11 above) - the DB is not empty.
+- `.env.production` (gitignored, not committed) exists in this directory with
+  `DB_USERNAME=cbomkit` / `DB_PASSWORD=cbomkit` - required for any `make
+  https*`/`make production*` target to run; recreate from
+  `.env.production.example` if missing.
+- To stop: `make https-down`. To rebuild/restart after further changes:
+  `make https-detached SKIP_TESTS=true` (append `SKIP_TESTS=true` to avoid the
+  proxy-blocked network tests described in item 10).
+
+## Known limitations (don't re-attempt without new info)
+
+- The in-modal inline code preview (`GithubEmbed.vue`, via the third-party
+  `emgithub.com` widget) **cannot** work for GHES/self-hosted sources - the
+  widget is hardcoded to GitHub.com's raw-content APIs. Only the "View code"
+  button (opens a new tab via the provider-aware link in `general.js`) works
+  for GHES. This was investigated and confirmed, not just assumed.
+- Host environment prerequisites (JDK 21 at `/usr/lib/jvm/java-21-openjdk-amd64`
+  + `JAVA_HOME` exported in `~/.bashrc`, `~/.m2/settings.xml` with GitHub
+  Packages credentials and an HPE corporate proxy block) are already set up on
+  `llaborde-srv3` from earlier troubleshooting in a separate GHEC-identity
+  clone (`~/Git/GitHub/cbomkit/cbomkit`) - shouldn't need to be redone unless
+  starting on a different host.
 
 ## Known follow-ups
 
