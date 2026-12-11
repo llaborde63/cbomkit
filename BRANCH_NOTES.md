@@ -111,11 +111,10 @@ c8d2cdae0 feat: support self-hosted/enterprise Git hosts via explicit provider o
 3655c8530 docs: add branch notes summarizing goal and work done on llaborde-20261211
 5dd4e3918 fix: restore docker-compose fallback detection, add SKIP_TESTS option
 b754976f0 docs: update branch notes with Makefile fixes and end-to-end validation
+f25e90163 docs: fix stale commit refs, document live runtime state and known limitations
 ```
 
-Pushed to `origin` (your personal fork, `llaborde63/cbomkit`) through `3655c8530`
-only as of writing - the last two commits (`5dd4e3918`, `b754976f0`) are local-only;
-run `git push` to sync them.
+All commits are pushed to `origin` (your personal fork, `llaborde63/cbomkit`).
 
 ## Current runtime state (as of this writing)
 
@@ -164,8 +163,6 @@ cbomkit-db-1              Up (healthy)
 - No upstream issue currently tracks restoring Go support officially; worth
   filing one if this needs to be maintained long-term rather than carried as
   a local revert.
-- The Makefile fix (item 10 above) is still uncommitted as of this note -
-  commit it before opening a PR.
 - `.env.production` was created locally with throwaway `cbomkit`/`cbomkit`
   credentials for testing; not committed (gitignored), but worth confirming
   before any shared/production use.
