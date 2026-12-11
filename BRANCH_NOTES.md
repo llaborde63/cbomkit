@@ -73,12 +73,42 @@ Go-support removal reverted on top, plus the GHES and HTTPS-deployment work.
    without one are `Connection to localhost:5432 refused`, an environment
    prerequisite, not a library incompatibility).
 
+10. **Fixed two Makefile gaps surfaced by actually running `make https` end to
+    end** (commit `TBD`, not yet made):
+    - Upstream's refactored Makefile hardcodes `$(ENGINE)-compose`, assuming
+      the standalone `docker-compose` binary is installed. This host only has
+      the `docker compose` plugin subcommand. Restored the old
+      `COMPOSE := $(shell command -v $(ENGINE)-compose ... || echo "$(ENGINE) compose")`
+      fallback-detection and replaced every `$(ENGINE)-compose` with
+      `$(COMPOSE)` across all targets (not just the new ones).
+    - Added a `SKIP_TESTS` option (`make https SKIP_TESTS=true`) to bypass
+      the test suite when building images. Three tests
+      (`GitServiceTest.testGitCloneFail`, `PurlResolverTest.testDepsDevResolve`,
+      `PurlResolverTest.testNormalizeResolve`) hit external hosts
+      (`svn.apache.org`, `api.deps.dev`) directly over plain Java/JGit HTTP
+      clients that don't pick up the `http_proxy`/`https_proxy` env vars the
+      way `curl`/Maven do, so they stall for minutes and fail behind this
+      host's corporate proxy. These are environment-only failures, not real
+      regressions - confirmed separately that the full suite passes when a
+      Postgres instance is reachable.
+
+11. **Ran the full stack end-to-end successfully**: built `ghcr.io/cbomkit/cbomkit:local`
+    and `ghcr.io/cbomkit/cbomkit-frontend:local` from this branch, brought up
+    `docker-compose-https.yaml` (db -> backend -> frontend -> reverse-proxy),
+    confirmed `https://llaborde-srv3.us.rdlabs.hpecorp.net/cbomkit/` serves the
+    frontend and API (`HTTP 200`), and scanned a real mixed Python/Go repo
+    (`github.hpe.com/hpe/product-data-collection`) - Go source was indexed,
+    scanned (`org.sonar.go.report.GoProgressReport`), detected `SHA-256`
+    usage, and a CBOM was stored. This confirms the Go-support revert works
+    for actual repositories, not just the test suite.
+
 ## Commits on this branch (vs. `upstream/main`)
 
 ```
 790cd3f49 Revert "Switch to the standalone Sonar Cryptography library (#402)"
 c8d2cdae0 feat: support self-hosted/enterprise Git hosts via explicit provider override
 8414666f3 feat: add HTTPS reverse-proxy deployment and local-build Makefile targets
+(uncommitted) fix: restore docker-compose fallback detection + add SKIP_TESTS option
 ```
 
 ## Known follow-ups
@@ -89,3 +119,8 @@ c8d2cdae0 feat: support self-hosted/enterprise Git hosts via explicit provider o
 - No upstream issue currently tracks restoring Go support officially; worth
   filing one if this needs to be maintained long-term rather than carried as
   a local revert.
+- The Makefile fix (item 10 above) is still uncommitted as of this note -
+  commit it before opening a PR.
+- `.env.production` was created locally with throwaway `cbomkit`/`cbomkit`
+  credentials for testing; not committed (gitignored), but worth confirming
+  before any shared/production use.
