@@ -5,10 +5,17 @@ VERSION := $(shell curl -s https://api.github.com/repos/cbomkit/cbomkit/releases
 LOCAL_VERSION ?= local
 # set engine to use for build and compose, default to docker
 ENGINE ?= docker
+# prefer the standalone <engine>-compose binary if present, else fall back to the '<engine> compose' plugin subcommand
+COMPOSE := $(shell command -v $(ENGINE)-compose >/dev/null 2>&1 && echo "$(ENGINE)-compose" || echo "$(ENGINE) compose")
+# set to 'true' (e.g. 'make https SKIP_TESTS=true') to skip the test suite when building the
+# backend; some tests hit the network directly (GitService/PurlResolver/MavenPackageFinder)
+# and can stall for minutes behind a proxy that isn't transparent to JGit/plain Java clients
+SKIP_TESTS ?= false
+MVN_TEST_FLAG := $(if $(filter true,$(SKIP_TESTS)),-DskipTests,)
 
 # build the backend
 build-backend:
-	./mvnw clean package
+	./mvnw clean package $(MVN_TEST_FLAG)
 
 .PHONY: check-db-migrations
 check-db-migrations:
@@ -47,74 +54,74 @@ build-local-images: build-backend build-frontend
 # run the dev setup using docker/podman compose
 dev:
 	@[ -f .env.development ] || (echo "ERROR: .env.development not found. Copy .env.development.example to .env.development and fill in your values." && exit 1)
-	CBOMKIT_VERSION=${VERSION} $(ENGINE)-compose --env-file .env.development --profile dev up -d
+	CBOMKIT_VERSION=${VERSION} $(COMPOSE) --env-file .env.development --profile dev up -d
 
 dev-backend:
 	@[ -f .env.development ] || (echo "ERROR: .env.development not found. Copy .env.development.example to .env.development and fill in your values." && exit 1)
-	CBOMKIT_VERSION=${VERSION} $(ENGINE)-compose --env-file .env.development --profile dev-backend up -d
+	CBOMKIT_VERSION=${VERSION} $(COMPOSE) --env-file .env.development --profile dev-backend up -d
 
 dev-frontend:
 	@[ -f .env.development ] || (echo "ERROR: .env.development not found. Copy .env.development.example to .env.development and fill in your values." && exit 1)
-	CBOMKIT_VERSION=${VERSION} $(ENGINE)-compose --env-file .env.development --profile dev-frontend up
+	CBOMKIT_VERSION=${VERSION} $(COMPOSE) --env-file .env.development --profile dev-frontend up
 
 # run the prod setup using $(ENGINE) compose
 production:
 	@[ -f .env.production ] || (echo "ERROR: .env.production not found. Copy .env.production.example to .env.production and fill in your values." && exit 1)
-	CBOMKIT_VERSION=${VERSION} $(ENGINE)-compose --env-file .env.production --profile prod up
+	CBOMKIT_VERSION=${VERSION} $(COMPOSE) --env-file .env.production --profile prod up
 
 # run the prod setup detached, keeping cbomkit running in the background
 production-detached:
 	@[ -f .env.production ] || (echo "ERROR: .env.production not found. Copy .env.production.example to .env.production and fill in your values." && exit 1)
-	CBOMKIT_VERSION=${VERSION} $(ENGINE)-compose --env-file .env.production --profile prod up -d
+	CBOMKIT_VERSION=${VERSION} $(COMPOSE) --env-file .env.production --profile prod up -d
 
 # stop and remove containers started by production/production-detached, keeping volumes intact
 production-down:
 	@[ -f .env.production ] || (echo "ERROR: .env.production not found. Copy .env.production.example to .env.production and fill in your values." && exit 1)
-	$(ENGINE)-compose --env-file .env.production --profile prod down
+	$(COMPOSE) --env-file .env.production --profile prod down
 
 # run the prod setup behind an HTTPS reverse proxy (see docker-compose-https.yaml), using locally-built images (see LOCAL_VERSION above)
 https: build-local-images
 	@[ -f .env.production ] || (echo "ERROR: .env.production not found. Copy .env.production.example to .env.production and fill in your values." && exit 1)
-	CBOMKIT_VERSION=$(LOCAL_VERSION) $(ENGINE)-compose --env-file .env.production -f docker-compose-https.yaml up
+	CBOMKIT_VERSION=$(LOCAL_VERSION) $(COMPOSE) --env-file .env.production -f docker-compose-https.yaml up
 
 # same as https, detached
 https-detached: build-local-images
 	@[ -f .env.production ] || (echo "ERROR: .env.production not found. Copy .env.production.example to .env.production and fill in your values." && exit 1)
-	CBOMKIT_VERSION=$(LOCAL_VERSION) $(ENGINE)-compose --env-file .env.production -f docker-compose-https.yaml up -d
+	CBOMKIT_VERSION=$(LOCAL_VERSION) $(COMPOSE) --env-file .env.production -f docker-compose-https.yaml up -d
 
 # stop and remove containers started by https/https-detached, keeping volumes intact
 https-down:
 	@[ -f .env.production ] || (echo "ERROR: .env.production not found. Copy .env.production.example to .env.production and fill in your values." && exit 1)
-	CBOMKIT_VERSION=$(LOCAL_VERSION) $(ENGINE)-compose --env-file .env.production -f docker-compose-https.yaml down
+	CBOMKIT_VERSION=$(LOCAL_VERSION) $(COMPOSE) --env-file .env.production -f docker-compose-https.yaml down
 
 # build images from the local working copy (backend + frontend) and run the full stack in the foreground
 local: build-local-images
 	@[ -f .env.production ] || (echo "ERROR: .env.production not found. Copy .env.production.example to .env.production and fill in your values." && exit 1)
-	CBOMKIT_VERSION=$(LOCAL_VERSION) $(ENGINE)-compose --env-file .env.production --profile prod up
+	CBOMKIT_VERSION=$(LOCAL_VERSION) $(COMPOSE) --env-file .env.production --profile prod up
 
 # build images from the local working copy (backend + frontend) and run the full stack detached
 local-detached: build-local-images
 	@[ -f .env.production ] || (echo "ERROR: .env.production not found. Copy .env.production.example to .env.production and fill in your values." && exit 1)
-	CBOMKIT_VERSION=$(LOCAL_VERSION) $(ENGINE)-compose --env-file .env.production --profile prod up -d
+	CBOMKIT_VERSION=$(LOCAL_VERSION) $(COMPOSE) --env-file .env.production --profile prod up -d
 
 # stop and remove containers started by local/local-detached, keeping volumes intact
 local-down:
 	@[ -f .env.production ] || (echo "ERROR: .env.production not found. Copy .env.production.example to .env.production and fill in your values." && exit 1)
-	CBOMKIT_VERSION=$(LOCAL_VERSION) $(ENGINE)-compose --env-file .env.production --profile prod down
+	CBOMKIT_VERSION=$(LOCAL_VERSION) $(COMPOSE) --env-file .env.production --profile prod down
 
 edge:
 	@[ -f .env.production ] || (echo "ERROR: .env.production not found. Copy .env.production.example to .env.production and fill in your values." && exit 1)
 	$(ENGINE) pull ghcr.io/cbomkit/cbomkit:edge
 	$(ENGINE) pull ghcr.io/cbomkit/cbomkit-frontend:edge
-	CBOMKIT_VERSION=edge $(ENGINE)-compose --env-file .env.production --profile prod up
+	CBOMKIT_VERSION=edge $(COMPOSE) --env-file .env.production --profile prod up
 
 coeus:
 	@[ -f .env.development ] || (echo "ERROR: .env.development not found. Copy .env.development.example to .env.development and fill in your values." && exit 1)
-	CBOMKIT_VERSION=${VERSION} CBOMKIT_VIEWER=true $(ENGINE)-compose --env-file .env.development --profile viewer up
+	CBOMKIT_VERSION=${VERSION} CBOMKIT_VIEWER=true $(COMPOSE) --env-file .env.development --profile viewer up
 
 ext-compliance:
 	@[ -f .env.development ] || (echo "ERROR: .env.development not found. Copy .env.development.example to .env.development and fill in your values." && exit 1)
-	CBOMKIT_VERSION=${VERSION} $(ENGINE)-compose --env-file .env.development --profile ext-compliance up
+	CBOMKIT_VERSION=${VERSION} $(COMPOSE) --env-file .env.development --profile ext-compliance up
 
 deploy:
 	@[ -f .env.production ] || (echo "ERROR: .env.production not found. Copy .env.production.example to .env.production and fill in your values." && exit 1)
