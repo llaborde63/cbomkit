@@ -28,6 +28,8 @@ export const model = reactive({
     subfolder: null,
     commitID: null,
     uploadedFileName: null,
+    // Explicit override for the code hosting service when it cannot be auto-detected from gitUrl (e.g. self-hosted/enterprise instances)
+    provider: null,
   },
   credentials: {
     username: null,
@@ -69,6 +71,7 @@ export const model = reactive({
     model.codeOrigin.subfolder = null;
     model.codeOrigin.commitID = null;
     model.codeOrigin.uploadedFileName = null;
+    model.codeOrigin.provider = null;
   },
   resetCredentials() {
     model.credentials.username = null;
@@ -94,4 +97,5 @@ export const ErrorStatus = {
   EmptyDatabase: "EmptyDatabase",
   FallBackLocalComplianceReport: "FallBackLocalComplianceReport",
   ScanWarning: "ScanWarning",
+  UnsupportedGitHost: "UnsupportedGitHost",
 };

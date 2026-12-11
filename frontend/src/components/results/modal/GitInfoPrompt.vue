@@ -37,6 +37,42 @@
       v-model="gitBranch"
       @keyup.enter="confirm()"
     />
+    <div class="bx--label" style="padding-top: 10px">Code hosting service</div>
+    <cv-radio-group :vertical="false" style="padding: 4px 0px 8px">
+      <cv-radio-button
+        name="group-2"
+        label="Auto-detect"
+        value="auto"
+        v-model="provider"
+      />
+      <cv-radio-button
+        name="group-2"
+        label="GitHub"
+        value="github"
+        v-model="provider"
+      />
+      <cv-radio-button
+        name="group-2"
+        label="GitLab"
+        value="gitlab"
+        v-model="provider"
+      />
+      <cv-radio-button
+        name="group-2"
+        label="Bitbucket Cloud"
+        value="bitbucket"
+        v-model="provider"
+      />
+      <cv-radio-button
+        name="group-2"
+        label="Bitbucket Server"
+        value="bitbucket-server"
+        v-model="provider"
+      />
+    </cv-radio-group>
+    <div v-if="provider !== 'auto'" style="font-size: small; padding-bottom: 8px; opacity: 0.75;">
+      Use this when the Git URL is a self-hosted/enterprise instance whose domain can't be auto-detected (e.g. github.mycompany.com).
+    </div>
     <cv-button
       class="confirm"
       style="margin-top: 24px;"
@@ -62,6 +98,7 @@ export default {
       gitBranch: "",
       commitID: "",
       selectedOption: "",
+      provider: "auto",
     };
   },
   methods: {
@@ -76,6 +113,7 @@ export default {
           model.codeOrigin.commitID = this.commitID;
           model.codeOrigin.revision = null; // remove the branch
         }
+        model.codeOrigin.provider = this.provider === "auto" ? null : this.provider;
         this.$emit("confirm-prompt");
       }
     },
@@ -83,6 +121,7 @@ export default {
       this.gitLink = model.codeOrigin.gitUrl;
       this.gitBranch = model.codeOrigin.revision;
       this.commitID = model.codeOrigin.commitID;
+      this.provider = model.codeOrigin.provider || "auto";
 
       // If the CBOM contains a branch but not a commit ID, show the branch by default
       if (this.gitBranch && !this.commitID) {

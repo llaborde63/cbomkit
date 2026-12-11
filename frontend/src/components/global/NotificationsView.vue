@@ -75,6 +75,11 @@ export default {
         kind = "warning";
         title = "Warning while scanning";
         description = error.message;
+      } else if (error.status === ErrorStatus.UnsupportedGitHost) {
+        kind = "warning";
+        title = "Unsupported code hosting service";
+        description =
+          "The code location could not be opened because the hosting service could not be determined from the Git URL. Use the settings icon above the table to specify it explicitly.";
       }
       return { kind: kind, title: title, description: description };
     },

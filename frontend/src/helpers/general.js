@@ -1,4 +1,4 @@
-import { model } from "@/model.js";
+import { model, ErrorStatus } from "@/model.js";
 
 export function getTitle() {
   return String(process.env.VUE_APP_TITLE || 'CBOM Service');
@@ -68,6 +68,31 @@ export function canOpenOnline() {
   return true;
 }
 
+export const GitProvider = {
+  GitHub: "github",
+  GitLab: "gitlab",
+  Bitbucket: "bitbucket",
+  BitbucketServer: "bitbucket-server",
+};
+
+// Determines the hosting service to build a code link for.
+// An explicit override (set via the "Specify the code origin" prompt) takes precedence over auto-detection,
+// since self-hosted/enterprise instances use custom domains that can't always be guessed from the URL.
+function detectGitProvider(gitUrl) {
+  if (model.codeOrigin.provider) {
+    return model.codeOrigin.provider;
+  }
+  const lowerUrl = gitUrl.toLowerCase();
+  if (lowerUrl.includes("gitlab")) {
+    return GitProvider.GitLab;
+  } else if (lowerUrl.includes("bitbucket")) {
+    return GitProvider.Bitbucket;
+  } else if (lowerUrl.includes("github")) {
+    return GitProvider.GitHub;
+  }
+  return null;
+}
+
 // Returns the code link of a component.
 // When specyfing a positive `numberOfLinesBeforeAfter`, you get a code link for the corresponding code block
 export function getCodeLink(component, numberOfLinesBeforeAfter = 0) {
@@ -92,14 +117,22 @@ export function getCodeLink(component, numberOfLinesBeforeAfter = 0) {
     const startLine = Math.max(1, lineNumber - numberOfLinesBeforeAfter); // Ensure startLine is >= 1
     const endLine = lineNumber + numberOfLinesBeforeAfter;
 
-    if (gitUrl.includes("github.com") || gitUrl.includes("gitlab.com")) {
-      // For GitHub and GitLab, line ranges are specified with #Lstart-Lend
-      return `${gitUrl}/blob/${versionIdentifier}/${filePath}#L${startLine}-L${endLine}`;
-    } else if (gitUrl.includes("bitbucket.org")) {
-      // For Bitbucket, line ranges are specified with #lines-start:end
-      return `${gitUrl}/src/${versionIdentifier}/${filePath}#lines-${startLine}:${endLine}`;
-    } else {
-      return;
+    switch (detectGitProvider(gitUrl)) {
+      case GitProvider.GitHub:
+        // Line ranges are specified with #Lstart-Lend
+        return `${gitUrl}/blob/${versionIdentifier}/${filePath}#L${startLine}-L${endLine}`;
+      case GitProvider.GitLab:
+        // Line ranges are specified with #Lstart-Lend
+        return `${gitUrl}/-/blob/${versionIdentifier}/${filePath}#L${startLine}-L${endLine}`;
+      case GitProvider.Bitbucket:
+        // Line ranges are specified with #lines-start:end
+        return `${gitUrl}/src/${versionIdentifier}/${filePath}#lines-${startLine}:${endLine}`;
+      case GitProvider.BitbucketServer:
+        // Bitbucket Server/Data Center: gitUrl is expected to be the repo's "browse" base URL
+        return `${gitUrl}/browse/${filePath}?at=${encodeURIComponent(versionIdentifier)}#${startLine}-${endLine}`;
+      default:
+        // The hosting service could not be determined; the caller is responsible for notifying the user
+        return;
     }
   } else {
     console.error(
@@ -113,6 +146,9 @@ export function openOnline(component) {
   let codeUrl = getCodeLink(component)
   if (codeUrl) {
     window.open(codeUrl, "_blank", "noreferrer");
+  } else if (canOpenOnline()) {
+    // We had enough info to build a link but the hosting service couldn't be determined
+    model.addError(ErrorStatus.UnsupportedGitHost);
   }
 }
 
