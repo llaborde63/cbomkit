@@ -1,0 +1,93 @@
+# CBOMkit
+# Copyright (C) 2026 PQCA
+#
+# Licensed to the Apache Software Foundation (ASF) under one or more
+# contributor license agreements.  See the NOTICE file distributed with
+# this work for additional information regarding copyright ownership.
+# The ASF licenses this file to you under the Apache License, Version 2.0
+# (the "License"); you may not use this file except in compliance with
+# the License.  You may obtain a copy of the License at
+#
+#      https://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+#
+# Standalone compose file to expose CBOMkit remotely over HTTPS (443) only,
+# via an nginx reverse proxy under the /cbomkit/ path, without SSH tunneling.
+# backend/db/frontend are bound to 127.0.0.1 only; the reverse-proxy is the
+# sole service published on the lab subnet.
+#
+# Usage (see Makefile targets 'https'/'https-detached'/'https-down', which build local
+# images first since the published images dropped Go scanning support):
+#   CBOMKIT_VERSION=<tag> docker compose --env-file .env.production -f docker-compose-https.yaml up -d
+#
+# Optional overrides: CBOMKIT_TLS_CERT, CBOMKIT_TLS_KEY (paths to cert/key files).
+services:
+  backend:
+    image: ghcr.io/cbomkit/cbomkit:${CBOMKIT_VERSION:-latest}
+    depends_on:
+      - db
+    environment:
+      CBOMKIT_DB_TYPE: postgresql
+      CBOMKIT_DB_JDBC_URL: jdbc:postgresql://db:5432/postgres
+      CBOMKIT_PORT: 8081
+      CBOMKIT_DB_USERNAME: ${DB_USERNAME:?DB_USERNAME is required}
+      CBOMKIT_DB_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD is required}
+      CBOMKIT_FRONTEND_URL_CORS: "https://llaborde-srv3.us.rdlabs.hpecorp.net"
+    ports:
+      - "127.0.0.1:8081:8081"
+    volumes:
+      - cbomkit-volume:/home/user/.cbomkit
+    restart: always
+    deploy:
+      resources:
+        reservations:
+          memory: 8g
+        limits:
+          memory: 16g
+  frontend:
+    image: ghcr.io/cbomkit/cbomkit-frontend:${CBOMKIT_VERSION:-latest}
+    environment:
+      VUE_APP_HTTP_API_BASE: "https://llaborde-srv3.us.rdlabs.hpecorp.net/cbomkit/"
+      VUE_APP_WS_API_BASE: "wss://llaborde-srv3.us.rdlabs.hpecorp.net/cbomkit/"
+      VUE_APP_TITLE: "CBOMkit"
+      VUE_APP_VIEWER_ONLY: "false"
+    ports:
+      - "127.0.0.1:8001:8000"
+    restart: always
+  db:
+    image: docker.io/library/postgres:16-alpine
+    user: postgres
+    environment:
+      POSTGRES_DB: postgres
+      POSTGRES_USER: ${DB_USERNAME:?DB_USERNAME is required}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD is required}
+    ports:
+      - "127.0.0.1:5432:5432"
+    healthcheck:
+      test: [ "CMD-SHELL", "pg_isready -U ${DB_USERNAME:?DB_USERNAME is required} -d postgres" ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    volumes:
+      - "pg-volume:/var/lib/postgresql/data/"
+    restart: always
+  reverse-proxy:
+    image: nginx:alpine
+    depends_on:
+      - frontend
+      - backend
+    ports:
+      - "443:443"
+    volumes:
+      - ./deploy/remote-proxy/default.conf:/etc/nginx/conf.d/default.conf:ro
+      - ${CBOMKIT_TLS_CERT:-/home/llaborde/Certificates/llaborde-srv1.us.rdlabs.hpecorp.net.20260415/llaborde-srv1.us.rdlabs.hpecorp.net.crt}:/etc/nginx/certs/tls.crt:ro
+      - ${CBOMKIT_TLS_KEY:-/home/llaborde/Certificates/llaborde-srv1.us.rdlabs.hpecorp.net.20260415/llaborde-srv1.us.rdlabs.hpecorp.net.key}:/etc/nginx/certs/tls.key:ro
+    restart: always
+volumes:
+  cbomkit-volume:
+  pg-volume:

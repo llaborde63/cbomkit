@@ -1,5 +1,8 @@
 # extract cbomkit version tag from latest GitHub release
 VERSION := $(shell curl -s https://api.github.com/repos/cbomkit/cbomkit/releases/latest | grep '"tag_name":' | sed -E 's/.*"([^"]+)".*/\1/')
+# tag used for images built from the local working copy; needed because the published images (2.4.0+)
+# dropped Go scanning support (see https://github.com/cbomkit/cbomkit/pull/402), which this branch reverts
+LOCAL_VERSION ?= local
 # set engine to use for build and compose, default to docker
 ENGINE ?= docker
 
@@ -18,11 +21,25 @@ build-backend-image: build-backend
 		-f src/main/docker/Dockerfile.jvm \
 		. \
 		--load
-
+# build the frontend's static files (dist/) from local source
+build-frontend:
+	cd frontend && npm ci && npm run build
 # build the container image for the frontend
-build-frontend-image:
+build-frontend-image: build-frontend
 	$(ENGINE) build \
 		-t cbomkit-frontend:${VERSION} \
+		-f frontend/docker/Dockerfile \
+		./frontend \
+		--load
+# build backend + frontend images from the local working copy, tagged so docker-compose.yaml uses them instead of pulling from GHCR
+build-local-images: build-backend build-frontend
+	$(ENGINE) build \
+		-t ghcr.io/cbomkit/cbomkit:$(LOCAL_VERSION) \
+		-f src/main/docker/Dockerfile.jvm \
+		. \
+		--load
+	$(ENGINE) build \
+		-t ghcr.io/cbomkit/cbomkit-frontend:$(LOCAL_VERSION) \
 		-f frontend/docker/Dockerfile \
 		./frontend \
 		--load
@@ -44,6 +61,46 @@ dev-frontend:
 production:
 	@[ -f .env.production ] || (echo "ERROR: .env.production not found. Copy .env.production.example to .env.production and fill in your values." && exit 1)
 	CBOMKIT_VERSION=${VERSION} $(ENGINE)-compose --env-file .env.production --profile prod up
+
+# run the prod setup detached, keeping cbomkit running in the background
+production-detached:
+	@[ -f .env.production ] || (echo "ERROR: .env.production not found. Copy .env.production.example to .env.production and fill in your values." && exit 1)
+	CBOMKIT_VERSION=${VERSION} $(ENGINE)-compose --env-file .env.production --profile prod up -d
+
+# stop and remove containers started by production/production-detached, keeping volumes intact
+production-down:
+	@[ -f .env.production ] || (echo "ERROR: .env.production not found. Copy .env.production.example to .env.production and fill in your values." && exit 1)
+	$(ENGINE)-compose --env-file .env.production --profile prod down
+
+# run the prod setup behind an HTTPS reverse proxy (see docker-compose-https.yaml), using locally-built images (see LOCAL_VERSION above)
+https: build-local-images
+	@[ -f .env.production ] || (echo "ERROR: .env.production not found. Copy .env.production.example to .env.production and fill in your values." && exit 1)
+	CBOMKIT_VERSION=$(LOCAL_VERSION) $(ENGINE)-compose --env-file .env.production -f docker-compose-https.yaml up
+
+# same as https, detached
+https-detached: build-local-images
+	@[ -f .env.production ] || (echo "ERROR: .env.production not found. Copy .env.production.example to .env.production and fill in your values." && exit 1)
+	CBOMKIT_VERSION=$(LOCAL_VERSION) $(ENGINE)-compose --env-file .env.production -f docker-compose-https.yaml up -d
+
+# stop and remove containers started by https/https-detached, keeping volumes intact
+https-down:
+	@[ -f .env.production ] || (echo "ERROR: .env.production not found. Copy .env.production.example to .env.production and fill in your values." && exit 1)
+	CBOMKIT_VERSION=$(LOCAL_VERSION) $(ENGINE)-compose --env-file .env.production -f docker-compose-https.yaml down
+
+# build images from the local working copy (backend + frontend) and run the full stack in the foreground
+local: build-local-images
+	@[ -f .env.production ] || (echo "ERROR: .env.production not found. Copy .env.production.example to .env.production and fill in your values." && exit 1)
+	CBOMKIT_VERSION=$(LOCAL_VERSION) $(ENGINE)-compose --env-file .env.production --profile prod up
+
+# build images from the local working copy (backend + frontend) and run the full stack detached
+local-detached: build-local-images
+	@[ -f .env.production ] || (echo "ERROR: .env.production not found. Copy .env.production.example to .env.production and fill in your values." && exit 1)
+	CBOMKIT_VERSION=$(LOCAL_VERSION) $(ENGINE)-compose --env-file .env.production --profile prod up -d
+
+# stop and remove containers started by local/local-detached, keeping volumes intact
+local-down:
+	@[ -f .env.production ] || (echo "ERROR: .env.production not found. Copy .env.production.example to .env.production and fill in your values." && exit 1)
+	CBOMKIT_VERSION=$(LOCAL_VERSION) $(ENGINE)-compose --env-file .env.production --profile prod down
 
 edge:
 	@[ -f .env.production ] || (echo "ERROR: .env.production not found. Copy .env.production.example to .env.production and fill in your values." && exit 1)
